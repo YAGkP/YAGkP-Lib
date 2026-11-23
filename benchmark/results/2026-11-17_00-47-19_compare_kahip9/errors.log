@@ -1,0 +1,48 @@
+===== [208/1782] ecology1 k=2 mtmetis_recursive threads=20 repeat=0: TIMEOUT (1800 s)
+
+
+===== [209/1782] ecology1 k=2 mtmetis_recursive threads=20 repeat=1: TIMEOUT (1800 s)
+
+
+===== [210/1782] ecology1 k=2 mtmetis_recursive threads=20 repeat=2: TIMEOUT (1800 s)
+
+
+===== [243/1782] ecology1 k=4 mtmetis_recursive threads=20 repeat=2: TIMEOUT (1800 s)
+
+
+===== [274/1782] ecology1 k=8 mtmetis_recursive threads=20 repeat=0: TIMEOUT (1800 s)
+
+
+===== [275/1782] ecology1 k=8 mtmetis_recursive threads=20 repeat=1: TIMEOUT (1800 s)
+
+
+===== [276/1782] ecology1 k=8 mtmetis_recursive threads=20 repeat=2: TIMEOUT (1800 s)
+
+
+===== [307/1782] ecology1 k=16 mtmetis_recursive threads=20 repeat=0: TIMEOUT (1800 s)
+
+
+===== [308/1782] ecology1 k=16 mtmetis_recursive threads=20 repeat=1: TIMEOUT (1800 s)
+
+
+===== [309/1782] ecology1 k=16 mtmetis_recursive threads=20 repeat=2: TIMEOUT (1800 s)
+
+
+===== [340/1782] ecology1 k=32 mtmetis_recursive threads=20 repeat=0: TIMEOUT (1800 s)
+
+
+===== [341/1782] ecology1 k=32 mtmetis_recursive threads=20 repeat=1: TIMEOUT (1800 s)
+
+
+===== [342/1782] ecology1 k=32 mtmetis_recursive threads=20 repeat=2: TIMEOUT (1800 s)
+
+
+===== [373/1782] ecology1 k=64 mtmetis_recursive threads=20 repeat=0: TIMEOUT (1800 s)
+
+
+===== [374/1782] ecology1 k=64 mtmetis_recursive threads=20 repeat=1: TIMEOUT (1800 s)
+
+
+===== [375/1782] ecology1 k=64 mtmetis_recursive threads=20 repeat=2: TIMEOUT (1800 s)
+
+

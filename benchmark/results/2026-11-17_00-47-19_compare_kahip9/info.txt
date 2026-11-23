@@ -1,0 +1,19 @@
+date:      Tue Nov 17 00:47:19 MSK 2026
+host:      node2.nngu
+cpu:       Intel(R) Xeon(R) Silver 4310T CPU @ 2.30GHz
+cores:     40
+binary:    build/par/yagkp_bench
+omp:       OMP_PROC_BIND=close OMP_PLACES=cores
+built:     Tue Nov 17 00:39:29 MSK 2026
+variant:   par
+flags:     -O3 -DNDEBUG -funroll-loops -march=icelake-server
+compiler:  g++ (conda-forge gcc 13.4.0-20) 13.4.0
+bench:     3529919
+yagkp:     92f3ece in /common/home/romanov_as/Dev/YAGkP-Benchmark/external/YAGkP-Lib
+gklib:     3b7d61b
+metis:     272d4a9
+scotch:    275a921
+kahip:     2e86d3d
+mtmetis:   653b3e8
+tbb:       06ce621
+kaminpar:  04dfa70
