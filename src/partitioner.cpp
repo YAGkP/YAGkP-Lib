@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <utility>
 
 #include "yagkp/assert.hpp"
@@ -123,27 +122,26 @@ namespace yagkp::Partitioner {
 		    (W + k - 1) / k
 		);
 
-		vector<Partition> partitions(ProgramConfig::runs);
+		const int_t runs = ProgramConfig::runs;
+		vector<Partition> partitions(runs);
+		vector<int_t> edge_cuts(runs);
 
 #pragma omp parallel
 #pragma omp single
-		for (int_t i = 0; i < ProgramConfig::runs; ++i) {
-#pragma omp task default(none) shared(graph, partitions) firstprivate(i, k, M)
-			partitions[i] = RecursivePartition(graph, k, M, 0);
-		}
-
-		int_t best_edgecut = std::numeric_limits<int_t>::max();
-		Partition best_partition;
-
-		for (Partition& partition: partitions) {
-			int_t edgecut = PartitionMetrics::GetEdgeCut(graph, partition);
-
-			if (edgecut < best_edgecut) {
-				best_edgecut   = edgecut;
-				best_partition = std::move(partition);
+		for (int_t i = 0; i < runs; ++i) {
+#pragma omp task default(none) shared(graph, partitions, edge_cuts) firstprivate(i, k, M, runs)
+			{
+				partitions[i] = RecursivePartition(graph, k, M, 0);
+				if (runs > 1) {
+					edge_cuts[i] = PartitionMetrics::GetEdgeCut(graph, partitions[i]);
+				}
 			}
 		}
 
-		return best_partition;
+		const auto best = std::min_element(edge_cuts.cbegin(), edge_cuts.cend());
+		if (best == edge_cuts.cend()) {
+			return {};
+		}
+		return std::move(partitions[best - edge_cuts.cbegin()]);
 	}
 } // namespace yagkp::Partitioner
