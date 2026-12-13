@@ -49,14 +49,28 @@ namespace yagkp::Uncoarser {
 		GainQueues GetGainQueues(
 		    const UndirectedGraph& graph,
 		    const Bisection& partition,
-		    const int_t max_possible_gain
+		    const int_t max_possible_gain,
+		    vector<int_t>& initial_gains
 		) {
 			GainQueues heaps{
 			    BucketPriorityQueue(graph.n, -max_possible_gain, max_possible_gain),
 			    BucketPriorityQueue(graph.n, -max_possible_gain, max_possible_gain)
 			};
-			for (int_t curr_V = 0; curr_V < graph.n; curr_V++) {
-				heaps[Side(partition[curr_V])].insert(GetGain(curr_V, graph, partition), curr_V);
+			if (initial_gains.empty()) {
+				for (int_t v = 0; v < graph.n; ++v) {
+					heaps[Side(partition[v])].insert(GetGain(v, graph, partition), v);
+				}
+				return heaps;
+			}
+
+#pragma omp taskloop default(shared) grainsize(ProgramConfig::parallel_loop_grain_size)
+			for (int_t v = 0; v < graph.n; ++v) {
+				initial_gains[v] = GetGain(v, graph, partition);
+			}
+
+			// Insertion order determines which vertex is picked first within a bucket.
+			for (int_t v = 0; v < graph.n; ++v) {
+				heaps[Side(partition[v])].insert(initial_gains[v], v);
 			}
 			return heaps;
 		}
@@ -122,9 +136,11 @@ namespace yagkp::Uncoarser {
 				setmax(max_possible_gain, current_possible_gain);
 			}
 
+			vector<int_t> initial_gains(parallel::UseLoopTasks(n) ? n : 0);
 			array<int_t, 2> weights = GetPartWeights(graph, current_partition);
 			if (weights[0] > C[0] || weights[1] > C[1]) {
-				GainQueues heaps = GetGainQueues(graph, current_partition, max_possible_gain);
+				GainQueues heaps =
+				    GetGainQueues(graph, current_partition, max_possible_gain, initial_gains);
 
 				for (int_t from = 0; from < 2; from++) {
 					const int_t to = 1 - from;
@@ -143,9 +159,10 @@ namespace yagkp::Uncoarser {
 			vector<int_t> moves_since_best;
 			for (int_t run_number = 0; run_number < ProgramConfig::uncoarsening_KernighanLin_runs;
 			     run_number++) {
-				GainQueues heaps = GetGainQueues(graph, current_partition, max_possible_gain);
-				int_t loss       = 0; // Current cut minus the best cut in this pass.
-				int_t waste_cnt  = 0;
+				GainQueues heaps =
+				    GetGainQueues(graph, current_partition, max_possible_gain, initial_gains);
+				int_t loss      = 0; // Current cut minus the best cut in this pass.
+				int_t waste_cnt = 0;
 
 				while (waste_cnt < ProgramConfig::uncoarsening_KernighanLin_waste_limit) {
 
