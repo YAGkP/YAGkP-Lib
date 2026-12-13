@@ -71,13 +71,10 @@ namespace yagkp::Uncoarser {
 		    int_t V,
 		    const UndirectedGraph& graph,
 		    const Bisection& partition,
-		    const vector<char>& blocked,
 		    GainQueues& heaps
 		) {
+			// add() skips vertices that have already been extracted.
 			for (auto [near_V, w]: graph[V]) {
-				if (blocked[near_V]) {
-					continue;
-				}
 				const int_t delta = partition[near_V] == partition[V] ? -2 * w : 2 * w;
 				heaps[Side(partition[near_V])].add(delta, near_V);
 			}
@@ -111,14 +108,12 @@ namespace yagkp::Uncoarser {
 
 			array<int_t, 2> weights = GetPartWeights(graph, current_partition);
 			if (weights[0] > C[0] || weights[1] > C[1]) {
-				vector<char> blocked(n, false);
 				GainQueues heaps = GetGainQueues(graph, current_partition, max_possible_gain);
 
 				for (int_t from = 0; from < 2; from++) {
 					const int_t to = 1 - from;
 					while (weights[from] > C[from] && !heaps[from].empty()) {
-						auto [gain, curr_V] = heaps[from].extract();
-						blocked[curr_V]     = true;
+						const int_t curr_V = heaps[from].extract().second;
 
 						const int_t weight = graph.vertex_weights[curr_V];
 						if (weights[to] + weight <= C[to]) {
@@ -126,7 +121,7 @@ namespace yagkp::Uncoarser {
 							weights[to] += weight;
 
 							current_partition[curr_V] = GetOtherPart(current_partition[curr_V]);
-							UpdateNearGains(curr_V, graph, current_partition, blocked, heaps);
+							UpdateNearGains(curr_V, graph, current_partition, heaps);
 						}
 					}
 				}
@@ -139,7 +134,6 @@ namespace yagkp::Uncoarser {
 
 				weights = GetPartWeights(graph, current_partition);
 
-				vector<char> blocked(n, false);
 				GainQueues heaps = GetGainQueues(graph, current_partition, max_possible_gain);
 
 				vector<int_t> gains;
@@ -177,10 +171,6 @@ namespace yagkp::Uncoarser {
 						if (!fits0 && !fits1) {
 							heaps[0].extract();
 							heaps[1].extract();
-
-							blocked[V0] = true;
-							blocked[V1] = true;
-
 							continue;
 						}
 						else if (!fits0) {
@@ -209,8 +199,6 @@ namespace yagkp::Uncoarser {
 						continue;
 					}
 
-					blocked[curr_V] = true;
-
 					gains.push_back(gain);
 					vertices.push_back(curr_V);
 
@@ -228,7 +216,7 @@ namespace yagkp::Uncoarser {
 					weights[to] += weight;
 					current_partition[curr_V] = GetOtherPart(current_partition[curr_V]);
 
-					UpdateNearGains(curr_V, graph, current_partition, blocked, heaps);
+					UpdateNearGains(curr_V, graph, current_partition, heaps);
 				}
 
 				while (current_edgecut > current_run_best_edgecut) {
