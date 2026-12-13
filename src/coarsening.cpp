@@ -1,13 +1,15 @@
 #include "yagkp/coarsening.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "yagkp/config.hpp"
-#include "yagkp/parallel.hpp"
+#include "yagkp/crs.hpp"
 #include "yagkp/random.hpp"
+#include "yagkp/types.hpp"
 
 namespace yagkp::Coarser {
 
@@ -74,7 +76,7 @@ namespace yagkp::Coarser {
 			for (int_t c_curr_V = 0; c_curr_V < coarse_n; ++c_curr_V) {
 				vector<int_t>& marker = ThreadMarker(coarse_n);
 
-				auto row = edges[c_curr_V];
+				auto row   = edges[c_curr_V];
 				int_t used = 0;
 
 				for (int_t u_curr_V: coarse_to_uncoarse[c_curr_V]) {
@@ -86,7 +88,7 @@ namespace yagkp::Coarser {
 						}
 						int_t& slot = marker[c_next_V];
 						if (slot == -1) {
-							slot = used++;
+							slot      = used++;
 							row[slot] = {c_next_V, w};
 						}
 						else {
@@ -102,8 +104,8 @@ namespace yagkp::Coarser {
 			}
 
 			coarsened_graph.neighbours = CRS<int_t>::from_row_sizes(degree);
-			const int_t entries = coarsened_graph.neighbours.value_count();
-			coarsened_graph.m = entries / 2;
+			const int_t entries        = coarsened_graph.neighbours.value_count();
+			coarsened_graph.m          = entries / 2;
 			coarsened_graph.edge_weights.resize(entries);
 
 			// 4. included_ew_in_vertex
@@ -112,11 +114,11 @@ namespace yagkp::Coarser {
 
 #pragma omp taskloop default(shared) grainsize(grain_size) if (is_parallel)
 			for (int_t c_curr_V = 0; c_curr_V < coarse_n; ++c_curr_V) {
-				auto neighbours = coarsened_graph.neighbours[c_curr_V];
+				auto neighbours    = coarsened_graph.neighbours[c_curr_V];
 				const int_t offset = coarsened_graph.neighbours.row_offsets()[c_curr_V];
-				auto row = edges[c_curr_V];
+				auto row           = edges[c_curr_V];
 				for (int_t i = 0; i < degree[c_curr_V]; ++i) {
-					neighbours[i] = row[i].neighbour;
+					neighbours[i]                            = row[i].neighbour;
 					coarsened_graph.edge_weights[offset + i] = row[i].weight;
 				}
 
@@ -144,6 +146,11 @@ namespace yagkp::Coarser {
 
 			vector<int_t> permutation = GetRandomPermutation(n);
 
+			// Concurrent proposals may overwrite each other. Only reciprocal choices
+			// survive the taskgroup below. A slot publishes no data besides its ID.
+			using Partner = std::atomic_ref<int_t>;
+			static_assert(Partner::is_always_lock_free);
+			static_assert(alignof(int_t) >= Partner::required_alignment);
 			vector<int_t> matching(n, -1);
 
 			int_t max_allowed_size = graph.total_vertex_weight;
@@ -159,7 +166,7 @@ namespace yagkp::Coarser {
     firstprivate(n, max_allowed_size) grainsize(grain_size) if (is_parallel)
 			for (int_t i = 0; i < n; ++i) {
 				const int_t curr_V = permutation[i];
-				if (parallel::RelaxedLoad(matching[curr_V]) != -1) {
+				if (Partner(matching[curr_V]).load(std::memory_order_relaxed) != -1) {
 					continue;
 				}
 				int_t best_V;
@@ -174,7 +181,7 @@ namespace yagkp::Coarser {
 					    max_allowed_size) {
 						continue;
 					}
-					if (parallel::RelaxedLoad(matching[next_V]) != -1) {
+					if (Partner(matching[next_V]).load(std::memory_order_relaxed) != -1) {
 						continue;
 					}
 
@@ -187,12 +194,12 @@ namespace yagkp::Coarser {
 				}
 
 				if (found) {
-					parallel::RelaxedStore(matching[best_V], curr_V);
-					parallel::RelaxedStore(matching[curr_V], best_V);
+					Partner(matching[best_V]).store(curr_V, std::memory_order_relaxed);
+					Partner(matching[curr_V]).store(best_V, std::memory_order_relaxed);
 				}
 			}
 
-			// Reuse the permutation buffer now that the parallel tasks have finished.
+			// No atomic_ref outlives the taskloop. Reuse the permutation buffer.
 			Matching result{std::move(permutation)};
 			int_t unmatched_begin = n;
 			for (int_t vertex = 0; vertex < n; ++vertex) {
