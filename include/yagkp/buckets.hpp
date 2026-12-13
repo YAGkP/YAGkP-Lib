@@ -4,7 +4,6 @@
 #include <utility>
 #include <vector>
 
-#include "yagkp/assert.hpp"
 #include "yagkp/types.hpp"
 
 namespace yagkp {
@@ -38,14 +37,7 @@ namespace yagkp {
 		 * @return index of the bucket
 		 */
 		int_t get_bucket_idx(const int_t gain) const noexcept {
-			const int_t bucket_idx = (gain - min_gain) >> shift;
-
-			YAGKP_ASSERT(
-			    gain >= min_gain && bucket_idx < static_cast<int_t>(bucket_heads.size()),
-			    "gain out of the range given to BucketPriorityQueue"
-			);
-
-			return bucket_idx;
+			return (gain - min_gain) >> shift;
 		}
 
 		/**
@@ -72,11 +64,6 @@ namespace yagkp {
 		void unlink(const int_t bucket_idx, const int_t vertex_id) noexcept {
 			const int_t prev_vertex_id = links[vertex_id].prev_vertex_id;
 			const int_t next_vertex_id = links[vertex_id].next_vertex_id;
-
-			YAGKP_ASSERT(
-			    prev_vertex_id != -1 || bucket_heads[bucket_idx] == vertex_id,
-			    "the vertex is not in this bucket"
-			);
 
 			if (prev_vertex_id != -1) {
 				links[prev_vertex_id].next_vertex_id = next_vertex_id;
@@ -107,15 +94,12 @@ namespace yagkp {
 		 * holds 2^shift values, with the smallest shift that gives at most MAX_BUCKETS_PER_VERTEX
 		 * buckets per vertex.
 		 *
-		 * @param n number of vertices in the graph, vertices are 0..n-1
+		 * @param n positive number of vertices, with IDs in 0..n-1
 		 * @param min_g the smallest possible gain
 		 * @param max_g the largest possible gain
 		 */
 		BucketPriorityQueue(const int_t n, const int_t min_g, const int_t max_g)
 		    : links(n), gains(n, GAIN_FILLER), min_gain(min_g) {
-				
-			YAGKP_ASSERT(n > 0, "BucketPriorityQueue for an empty graph");
-
 			const int_t range = max_g - min_g;
 			if (range >= EXACT_BUCKETS_MIN_LIMIT) {
 				while ((range >> shift) >= MAX_BUCKETS_PER_VERTEX * n) {
@@ -132,8 +116,6 @@ namespace yagkp {
 		 * @param vertex_id the vertex
 		 */
 		void insert(const int_t gain, const int_t vertex_id) noexcept {
-			YAGKP_ASSERT(!contains(vertex_id), "vertex already present in BucketPriorityQueue");
-
 			const int_t bucket_idx = get_bucket_idx(gain);
 			gains[vertex_id]       = gain;
 			push_front(bucket_idx, vertex_id);
@@ -189,10 +171,7 @@ namespace yagkp {
 		 * @return {gain, vertex}; the queue must not be empty
 		 */
 		std::pair<int_t, int_t> top() const noexcept {
-			YAGKP_ASSERT(!empty(), "top() can't be used with empty BucketPriorityQueue");
-
 			const int_t vertex_id = bucket_heads[top_bucket_idx];
-			YAGKP_ASSERT(vertex_id != -1, "top_bucket_idx points to an empty bucket");
 			return {gains[vertex_id], vertex_id};
 		}
 

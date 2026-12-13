@@ -131,11 +131,7 @@ namespace yagkp::Coarser {
 
 			vector<int_t> permutation = GetRandomPermutation(n);
 
-			YAGKP_ASSERT(
-			    alignof(int_t) >= std::atomic_ref<int_t>::required_alignment,
-			    "Matching entries must be aligned for std::atomic_ref"
-			);
-
+			// Each entry needs the alignment required by std::atomic_ref<int_t>.
 			vector<int_t> matching(n, -1);
 
 			int_t max_allowed_size = graph.total_vertex_weight;

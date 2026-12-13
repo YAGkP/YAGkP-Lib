@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
-#include "yagkp/assert.hpp"
 #include "yagkp/bipartitioner.hpp"
 #include "yagkp/coarsening.hpp"
 #include "yagkp/config.hpp"
@@ -109,7 +109,9 @@ namespace yagkp::Partitioner {
 	} // namespace
 
 	Partition GetGraphKPartition(const UndirectedGraph& graph, const int_t k) {
-		YAGKP_ASSERT(graph.n >= k, "number of vertices in the graph shouldn't be less than k");
+		if (k < 1 || k > graph.n) {
+			throw std::invalid_argument("number of parts must be between 1 and the number of vertices");
+		}
 
 		if (k == 1) {
 			return Partition(graph.n, 0);

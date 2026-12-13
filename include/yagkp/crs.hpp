@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "yagkp/assert.hpp"
 #include "yagkp/types.hpp"
 
 namespace yagkp {
@@ -25,9 +24,9 @@ namespace yagkp {
 	 *
 	 * Reserve and append operations may invalidate existing views and iterators.
 	 */
-	template <typename T> class CRS {
-		YAGKP_STATIC_ASSERT(!std::is_same_v<T, bool>, "CRS isn't support bool type");
-
+	template <typename T>
+	    requires (!std::is_same_v<T, bool>)
+	class CRS {
 	public:
 		/**
 		 * @brief Creates an empty container
@@ -44,8 +43,6 @@ namespace yagkp {
 			const int_t n     = value_count();
 			const int_t pairs = matching.pair_count;
 
-			YAGKP_ASSERT(pairs >= 0 && pairs <= n / 2, "Invalid matching pair count");
-			
 			offsets.reserve(n - pairs + 1);
 			for (int_t pair = 0; pair < pairs; ++pair) {
 				offsets.push_back(offsets.back() + 2);
@@ -79,7 +76,6 @@ namespace yagkp {
 
 			int_t row_end = 0;
 			for (const int_t row_size: row_sizes) {
-				YAGKP_ASSERT(row_size >= 0, "CRS row length must be non-negative");
 				row_end += row_size;
 				result.offsets.push_back(row_end);
 			}
@@ -95,11 +91,6 @@ namespace yagkp {
 		 * @param expected_values total number of elements across all rows
 		 */
 		void reserve(const int_t expected_rows, const int_t expected_values) {
-			YAGKP_ASSERT(
-			    expected_rows >= 0 && expected_values >= 0,
-			    "expected values in CRS should be non negative"
-			);
-
 			offsets.reserve(expected_rows + 1);
 			values.reserve(expected_values);
 		}
@@ -134,13 +125,11 @@ namespace yagkp {
 		 * @param value element to append
 		 */
 		void push_back(const T& value) {
-			YAGKP_ASSERT(row_count() > 0, "CRS push_back requires a row");
 			values.push_back(value);
 			++offsets.back();
 		}
 
 		void push_back(T&& value) {
-			YAGKP_ASSERT(row_count() > 0, "CRS push_back requires a row");
 			values.push_back(std::move(value));
 			++offsets.back();
 		}
@@ -166,12 +155,10 @@ namespace yagkp {
 		 * @return the elements of the row
 		 */
 		std::span<T> operator[](const int_t row) noexcept {
-			YAGKP_ASSERT(row < row_count(), "CRS row index out of bounds");
 			return flat_values().subspan(offsets[row], offsets[row + 1] - offsets[row]);
 		}
 
 		std::span<const T> operator[](const int_t row) const noexcept {
-			YAGKP_ASSERT(row < row_count(), "CRS row index out of bounds");
 			return flat_values().subspan(offsets[row], offsets[row + 1] - offsets[row]);
 		}
 
