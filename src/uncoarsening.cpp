@@ -10,13 +10,7 @@
 namespace yagkp::Uncoarser {
 
 	namespace {
-		/**
-		 * @brief Projects the partition of the coarsened graph onto the the previous coarse level.
-		 *
-		 * @param coarse_level coarse level data with mapping from finer to coarser vertices
-		 * @param coarse_partition partition of the coarse graph
-		 * @return partition of the previous coarsening level graph
-		 */
+		// Each finer vertex inherits the side of its coarse vertex.
 		Bisection DirectMapping(
 		    const CoarseLevel& coarse_level,
 		    const Bisection& coarse_partition
@@ -96,11 +90,10 @@ namespace yagkp::Uncoarser {
 		 * @param current_partition partition of this graph
 		 * @param C1 restriction on the 1st part
 		 * @param C2 restriction on the 2nd part
-		 * @return improved partition of the graph
 		 */
-		Bisection KernighanLinBlocking(
+		void KernighanLinBlocking(
 		    const UndirectedGraph& graph,
-		    Bisection current_partition,
+		    Bisection& current_partition,
 		    const int_t C1,
 		    const int_t C2
 		) {
@@ -248,34 +241,6 @@ namespace yagkp::Uncoarser {
 					current_partition[curr_V] = GetOtherPart(current_partition[curr_V]);
 				}
 			}
-
-			return current_partition;
-		}
-
-		/**
-		 * @brief
-		 *
-		 * @param previous_graph Projects the partition of the coarsened graph onto the the previous
-		 * coarse level and does some improvements
-		 * @param coarse_level coarse level data with mapping from finer to coarser vertices
-		 * @param coarse_partition partition of the coarse graph
-		 * @param C1 restriction on the 1st part
-		 * @param C2 restriction on the 2nd part
-		 * @return improved partition of the previous coarsening level graph
-		 */
-		Bisection KernighanLinBlocking(
-		    const UndirectedGraph& previous_graph,
-		    const CoarseLevel& coarse_level,
-		    const Bisection& coarse_partition,
-		    const int_t C1,
-		    const int_t C2
-		) {
-			return KernighanLinBlocking(
-			    previous_graph,
-			    DirectMapping(coarse_level, coarse_partition),
-			    C1,
-			    C2
-			);
 		}
 	} // namespace
 
@@ -286,30 +251,24 @@ namespace yagkp::Uncoarser {
 	    const int_t C1,
 	    const int_t C2
 	) {
-		using Method = ProgramConfig::UncoarseningMethod;
-
-		switch (ProgramConfig::uncoarsening_method) {
-		case Method::DirectMapping:
-			for (int_t i = levels.size() - 1; i >= 0; i--) {
-				partition = Uncoarser::DirectMapping(levels[i], partition);
-			}
-			return partition;
-
-		case Method::KernighanLin:
-			if (levels.empty()) {
-				partition = Uncoarser::KernighanLinBlocking(graph, std::move(partition), C1, C2);
-			}
-			for (int_t i = levels.size() - 1; i >= 0; i--) {
-				partition = Uncoarser::KernighanLinBlocking(
-				    i > 0 ? levels[i - 1].coarsened_graph : graph,
-				    levels[i],
-				    partition,
-				    C1,
-				    C2
-				);
-			}
-			return partition;
+		using Method        = ProgramConfig::UncoarseningMethod;
+		const Method method = ProgramConfig::uncoarsening_method;
+		const bool refine   = method == Method::KernighanLin;
+		if (!refine && method != Method::DirectMapping) {
+			throw std::logic_error("Unknown uncoarsening method");
 		}
-		throw std::logic_error("Unknown uncoarsening method");
+
+		const int_t level_count = levels.size();
+		for (int_t i = level_count - 1; i >= 0; --i) {
+			partition = DirectMapping(levels[i], partition);
+			if (refine && i > 0) {
+				KernighanLinBlocking(levels[i - 1].coarsened_graph, partition, C1, C2);
+			}
+		}
+
+		if (refine) {
+			KernighanLinBlocking(graph, partition, C1, C2);
+		}
+		return partition;
 	}
 } // namespace yagkp::Uncoarser
