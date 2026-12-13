@@ -5,7 +5,6 @@
 
 #include "yagkp/buckets.hpp"
 #include "yagkp/config.hpp"
-#include "yagkp/metrics.hpp"
 
 namespace yagkp::Uncoarser {
 
@@ -67,6 +66,18 @@ namespace yagkp::Uncoarser {
 			return weights;
 		}
 
+		void MoveVertex(
+		    const int_t v,
+		    const int_t weight,
+		    Bisection& partition,
+		    array<int_t, 2>& weights
+		) {
+			const int_t from = Side(partition[v]);
+			weights[from] -= weight;
+			weights[1 - from] += weight;
+			partition[v] = GetOtherPart(partition[v]);
+		}
+
 		inline void UpdateNearGains(
 		    int_t V,
 		    const UndirectedGraph& graph,
@@ -117,31 +128,19 @@ namespace yagkp::Uncoarser {
 
 						const int_t weight = graph.vertex_weights[curr_V];
 						if (weights[to] + weight <= C[to]) {
-							weights[from] -= weight;
-							weights[to] += weight;
-
-							current_partition[curr_V] = GetOtherPart(current_partition[curr_V]);
+							MoveVertex(curr_V, weight, current_partition, weights);
 							UpdateNearGains(curr_V, graph, current_partition, heaps);
 						}
 					}
 				}
 			}
 
-			int_t current_edgecut = PartitionMetrics::GetEdgeCut(graph, current_partition);
-
+			vector<int_t> moves_since_best;
 			for (int_t run_number = 0; run_number < ProgramConfig::uncoarsening_KernighanLin_runs;
 			     run_number++) {
-
-				weights = GetPartWeights(graph, current_partition);
-
 				GainQueues heaps = GetGainQueues(graph, current_partition, max_possible_gain);
-
-				vector<int_t> gains;
-				vector<int_t> vertices;
-
-				int_t current_run_best_edgecut = current_edgecut;
-
-				int_t waste_cnt = 0;
+				int_t loss       = 0; // Current cut minus the best cut in this pass.
+				int_t waste_cnt  = 0;
 
 				while (waste_cnt < ProgramConfig::uncoarsening_KernighanLin_waste_limit) {
 
@@ -199,34 +198,31 @@ namespace yagkp::Uncoarser {
 						continue;
 					}
 
-					gains.push_back(gain);
-					vertices.push_back(curr_V);
+					MoveVertex(curr_V, weight, current_partition, weights);
+					UpdateNearGains(curr_V, graph, current_partition, heaps);
 
-					current_edgecut -= gain;
-
-					if (current_edgecut < current_run_best_edgecut) {
-						current_run_best_edgecut = current_edgecut;
-						waste_cnt                = 0;
+					loss -= gain;
+					if (loss < 0) {
+						waste_cnt = 0;
 					}
 					else {
-						waste_cnt++;
+						++waste_cnt;
 					}
 
-					weights[from] -= weight;
-					weights[to] += weight;
-					current_partition[curr_V] = GetOtherPart(current_partition[curr_V]);
-
-					UpdateNearGains(curr_V, graph, current_partition, heaps);
+					// Keep the latest partition when the cut ties the best.
+					if (loss <= 0) {
+						loss = 0;
+						moves_since_best.clear();
+					}
+					else {
+						moves_since_best.push_back(curr_V);
+					}
 				}
 
-				while (current_edgecut > current_run_best_edgecut) {
-					int_t gain = gains.back();
-					gains.pop_back();
-					int_t curr_V = vertices.back();
-					vertices.pop_back();
-
-					current_edgecut += gain;
-					current_partition[curr_V] = GetOtherPart(current_partition[curr_V]);
+				while (!moves_since_best.empty()) {
+					const int_t v = moves_since_best.back();
+					MoveVertex(v, graph.vertex_weights[v], current_partition, weights);
+					moves_since_best.pop_back();
 				}
 			}
 		}
