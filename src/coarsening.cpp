@@ -146,11 +146,11 @@ namespace yagkp::Coarser {
 
 			vector<int_t> permutation = GetRandomPermutation(n);
 
-			// Concurrent proposals may overwrite each other. Only reciprocal choices
-			// survive the taskgroup below. A slot publishes no data besides its ID.
-			using Partner = std::atomic_ref<int_t>;
-			static_assert(Partner::is_always_lock_free);
-			static_assert(alignof(int_t) >= Partner::required_alignment);
+			YAGKP_ASSERT(
+			    alignof(int_t) >= std::atomic_ref<int_t>::required_alignment,
+			    "Matching entries must be aligned for std::atomic_ref"
+			);
+
 			vector<int_t> matching(n, -1);
 
 			int_t max_allowed_size = graph.total_vertex_weight;
@@ -166,7 +166,7 @@ namespace yagkp::Coarser {
     firstprivate(n, max_allowed_size) grainsize(grain_size) if (is_parallel)
 			for (int_t i = 0; i < n; ++i) {
 				const int_t curr_V = permutation[i];
-				if (Partner(matching[curr_V]).load(std::memory_order_relaxed) != -1) {
+				if (std::atomic_ref<int_t>(matching[curr_V]).load(std::memory_order_relaxed) != -1) {
 					continue;
 				}
 				int_t best_V;
@@ -181,7 +181,7 @@ namespace yagkp::Coarser {
 					    max_allowed_size) {
 						continue;
 					}
-					if (Partner(matching[next_V]).load(std::memory_order_relaxed) != -1) {
+					if (std::atomic_ref<int_t>(matching[next_V]).load(std::memory_order_relaxed) != -1) {
 						continue;
 					}
 
@@ -194,8 +194,8 @@ namespace yagkp::Coarser {
 				}
 
 				if (found) {
-					Partner(matching[best_V]).store(curr_V, std::memory_order_relaxed);
-					Partner(matching[curr_V]).store(best_V, std::memory_order_relaxed);
+					std::atomic_ref<int_t>(matching[best_V]).store(curr_V, std::memory_order_relaxed);
+					std::atomic_ref<int_t>(matching[curr_V]).store(best_V, std::memory_order_relaxed);
 				}
 			}
 
