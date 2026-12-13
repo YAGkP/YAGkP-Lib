@@ -76,7 +76,6 @@ set_source_files_properties(external/mmio/mmio.cpp PROPERTIES COMPILE_OPTIONS "-
 # Параллельная версия
 # -----------------------------------------------------------------------------
 if(YAGKP_PARALLEL)
-    message(WARNING "YAGKP_PARALLEL=ON: параллельная версия ещё не реализована")
     find_package(OpenMP REQUIRED)
     target_link_libraries(yagkp PUBLIC OpenMP::OpenMP_CXX)
     target_compile_definitions(yagkp PUBLIC YAGKP_PARALLEL=1)
