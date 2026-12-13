@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include "yagkp/assert.hpp"
 #include "yagkp/bipartitioner.hpp"
@@ -22,77 +23,98 @@ namespace yagkp::Partitioner {
 			return std::max(limit, int_t(std::ceil(W * fp_t(part_k) / fp_t(k))));
 		}
 
-		// graph: input graph to partition                      | graph
-		// k: number of parts for this recursive call (k >= 1)  | 2
-		// offset: starting index for parts in this call        | 2
-		// returns: vector of part indices (offset..offset+k-1) | {2, 2, 3, 3}
+		std::pair<vector<int_t>, vector<int_t>> SplitGraph(
+		    const UndirectedGraph& graph,
+		    const int_t k1,
+		    const int_t k2,
+		    const int_t M
+		) {
+			const int_t k  = k1 + k2;
+			const int_t C1 = GetHalfLimit(graph.total_vertex_weight, M, k1, k);
+			const int_t C2 = GetHalfLimit(graph.total_vertex_weight, M, k2, k);
+
+			const vector<CoarseLevel> coarse_levels = Coarser::GetCoarseLevels(graph, k);
+			const UndirectedGraph& coarsened_graph =
+			    coarse_levels.empty() ? graph : coarse_levels.back().coarsened_graph;
+
+			Bisection initial_partition =
+			    Bipartitioner::GetGraphBipartition(coarsened_graph, C1, C2);
+			const Bisection restored_partition = Uncoarser::RestorePartition(
+			    graph,
+			    coarse_levels,
+			    std::move(initial_partition),
+			    C1,
+			    C2
+			);
+
+			vector<int_t> first;
+			vector<int_t> second;
+			for (int_t v = 0; v < graph.n; ++v) {
+				if (restored_partition[v] == Part::First) {
+					first.push_back(v);
+				}
+				else {
+					second.push_back(v);
+				}
+			}
+			return {std::move(first), std::move(second)};
+		}
+
+		Partition RecursivePartition(const UndirectedGraph& graph, int_t k, int_t M, int_t offset);
+
+		void PartitionSubgraph(
+		    const UndirectedGraph& graph,
+		    const vector<int_t>& vertices,
+		    const int_t k,
+		    const int_t M,
+		    const int_t offset,
+		    Partition& partition
+		) {
+			if (k == 1) {
+				for (int_t v: vertices) {
+					partition[v] = offset;
+				}
+				return;
+			}
+
+			const UndirectedGraph subgraph = graph.selectSubgraph(vertices);
+			const Partition labels         = RecursivePartition(subgraph, k, M, offset);
+			for (int_t i = 0; i < subgraph.n; ++i) {
+				partition[vertices[i]] = labels[i];
+			}
+		}
+
 		Partition RecursivePartition(
 		    const UndirectedGraph& graph,
 		    const int_t k,
 		    const int_t M,
-		    int_t offset
+		    const int_t offset
 		) {
-			Partition partition(graph.n, offset);
-			if (k == 1) {
-				return partition;
-			}
+			const int_t k1                                       = k / 2;
+			const int_t k2                                       = k - k1;
+			const std::pair<vector<int_t>, vector<int_t>> halves = SplitGraph(graph, k1, k2, M);
 
-			int_t k1 = k / 2;
-			int_t k2 = k - k1;
-			vector<int_t> first_part_vertices, second_part_vertices;
+			Partition partition(graph.n);
 
-			{
+			[[maybe_unused]] const bool defer =
+			    k1 > 1 && int_t(halves.first.size()) >= ProgramConfig::parallel_task_min_vertices;
+#pragma omp task default(none) shared(graph, halves, partition)                                    \
+    firstprivate(k1, M, offset) if (defer)
+			PartitionSubgraph(graph, halves.first, k1, M, offset, partition);
 
-				vector<CoarseLevel> coarse_levels = Coarser::GetCoarseLevels(graph, k);
-				const UndirectedGraph& coarsened_graph =
-				    coarse_levels.empty() ? graph : coarse_levels.back().coarsened_graph;
-
-				const fp_t W   = fp_t(graph.total_vertex_weight);
-				const int_t C1 = GetHalfLimit(W, M, k1, k);
-				const int_t C2 = GetHalfLimit(W, M, k2, k);
-
-				Bisection initial_partition =
-				    Bipartitioner::GetGraphBipartition(coarsened_graph, C1, C2);
-				Bisection restored_partition =
-				    Uncoarser::RestorePartition(graph, coarse_levels, initial_partition, C1, C2);
-
-				for (int_t i = 0; i < graph.n; ++i) {
-					if (restored_partition[i] == Part::First) {
-						first_part_vertices.push_back(i);
-					}
-					else {
-						second_part_vertices.push_back(i);
-					}
-				}
-			}
-
-			UndirectedGraph first_graph  = graph.selectSubgraph(first_part_vertices);
-			UndirectedGraph second_graph = graph.selectSubgraph(second_part_vertices);
-
-			Partition partition1;
-			Partition partition2;
-
-#pragma omp task default(none) shared(first_graph, partition1)                                     \
-    firstprivate(k1, M, offset) if (first_graph.n >= ProgramConfig::parallel_task_min_vertices)
-			partition1 = RecursivePartition(first_graph, k1, M, offset);
-
-			partition2 = RecursivePartition(second_graph, k2, M, offset + k1);
+			PartitionSubgraph(graph, halves.second, k2, M, offset + k1, partition);
 
 #pragma omp taskwait
-
-			for (int_t i = 0; i < (int_t)first_part_vertices.size(); i++) {
-				partition[first_part_vertices[i]] = partition1[i];
-			}
-			for (int_t i = 0; i < (int_t)second_part_vertices.size(); i++) {
-				partition[second_part_vertices[i]] = partition2[i];
-			}
-
 			return partition;
 		}
 	} // namespace
 
 	Partition GetGraphKPartition(const UndirectedGraph& graph, const int_t k) {
 		YAGKP_ASSERT(graph.n >= k, "number of vertices in the graph shouldn't be less than k");
+
+		if (k == 1) {
+			return Partition(graph.n, 0);
+		}
 
 		const int_t W = graph.total_vertex_weight;
 
