@@ -31,59 +31,51 @@ namespace yagkp::Coarser {
 		) {
 			const int_t n = graph.n;
 
-			const int_t grain_size = ProgramConfig::parallel_loop_grain_size;
-			const bool is_parallel = (n >= ProgramConfig::parallel_loop_min_vertices);
+			[[maybe_unused]] const int_t grain_size = ProgramConfig::parallel_loop_grain_size;
+			[[maybe_unused]] const bool is_parallel =
+			    n >= ProgramConfig::parallel_loop_min_vertices;
 
-			// 1. Build the mappings between fine and coarse vertices.
-
+			// Each fine vertex belongs to exactly one group.
 			CRS<int_t> coarse_to_uncoarse(std::move(matching));
 			const int_t coarse_n = coarse_to_uncoarse.row_count();
 			vector<int_t> uncoarse_to_coarse(n);
-
-#pragma omp taskloop default(shared) grainsize(grain_size) if (is_parallel)
-			for (int_t group = 0; group < coarse_n; ++group) {
-				for (int_t vertex: coarse_to_uncoarse[group]) {
-					uncoarse_to_coarse[vertex] = group;
-				}
-			}
-
-			// 2. Compute vertex weights and an upper bound on each coarse degree.
-
+			vector<int_t> degree(coarse_n, 0);
+			vector<int_t> included_ew_in_vertex(coarse_n, 0);
 			UndirectedGraph coarsened_graph;
 			coarsened_graph.n                   = coarse_n;
 			coarsened_graph.total_vertex_weight = graph.total_vertex_weight;
 			coarsened_graph.vertex_weights.resize(coarse_n, 0);
 
-			vector<int_t> degree(coarse_n, 0);
-
 #pragma omp taskloop default(shared) grainsize(grain_size) if (is_parallel)
-			for (int_t c_curr_V = 0; c_curr_V < coarse_n; ++c_curr_V) {
-				for (int_t u_curr_V: coarse_to_uncoarse[c_curr_V]) {
-					coarsened_graph.vertex_weights[c_curr_V] += graph.vertex_weights[u_curr_V];
-					degree[c_curr_V] += graph.neighbours[u_curr_V].size();
+			for (int_t group = 0; group < coarse_n; ++group) {
+				for (int_t v: coarse_to_uncoarse[group]) {
+					uncoarse_to_coarse[v] = group;
+					coarsened_graph.vertex_weights[group] += graph.vertex_weights[v];
+					included_ew_in_vertex[group] += included_ew[v];
+					degree[group] += graph.neighbours[v].size();
 				}
 			}
 
-			// 3. Merge edges to the same coarse neighbour within each row.
+			// Merge edges to the same coarse neighbour within each row.
 			struct Edge {
 				int_t neighbour;
 				int_t weight;
 			};
 			auto edges = CRS<Edge>::from_row_sizes(degree);
-			vector<int_t> internal_edge_weight(coarse_n, 0);
 
 #pragma omp taskloop default(shared) grainsize(grain_size) if (is_parallel)
 			for (int_t c_curr_V = 0; c_curr_V < coarse_n; ++c_curr_V) {
 				vector<int_t>& marker = ThreadMarker(coarse_n);
 
-				auto row   = edges[c_curr_V];
-				int_t used = 0;
+				auto row                   = edges[c_curr_V];
+				int_t used                 = 0;
+				int_t internal_edge_weight = 0;
 
 				for (int_t u_curr_V: coarse_to_uncoarse[c_curr_V]) {
 					for (auto [u_next_V, w]: graph[u_curr_V]) {
 						int_t c_next_V = uncoarse_to_coarse[u_next_V];
 						if (c_next_V == c_curr_V) {
-							internal_edge_weight[c_curr_V] += w;
+							internal_edge_weight += w;
 							continue;
 						}
 						int_t& slot = marker[c_next_V];
@@ -101,6 +93,7 @@ namespace yagkp::Coarser {
 					marker[edge.neighbour] = -1;
 				}
 				degree[c_curr_V] = used;
+				included_ew_in_vertex[c_curr_V] += internal_edge_weight / 2;
 			}
 
 			coarsened_graph.neighbours = CRS<int_t>::from_row_sizes(degree);
@@ -108,10 +101,7 @@ namespace yagkp::Coarser {
 			coarsened_graph.m          = entries / 2;
 			coarsened_graph.edge_weights.resize(entries);
 
-			// 4. included_ew_in_vertex
-
-			vector<int_t> included_ew_in_vertex(coarse_n, 0);
-
+			// Compact the merged rows into the final CSR buffers.
 #pragma omp taskloop default(shared) grainsize(grain_size) if (is_parallel)
 			for (int_t c_curr_V = 0; c_curr_V < coarse_n; ++c_curr_V) {
 				auto neighbours    = coarsened_graph.neighbours[c_curr_V];
@@ -121,11 +111,6 @@ namespace yagkp::Coarser {
 					neighbours[i]                            = row[i].neighbour;
 					coarsened_graph.edge_weights[offset + i] = row[i].weight;
 				}
-
-				for (int_t u_curr_V: coarse_to_uncoarse[c_curr_V]) {
-					included_ew_in_vertex[c_curr_V] += included_ew[u_curr_V];
-				}
-				included_ew_in_vertex[c_curr_V] += internal_edge_weight[c_curr_V] / 2;
 			}
 
 			return CoarseLevel{
@@ -159,8 +144,9 @@ namespace yagkp::Coarser {
 				                           ProgramConfig::coarsening_clusterization_size_factor);
 			}
 
-			const int_t grain_size = ProgramConfig::parallel_loop_grain_size;
-			const bool is_parallel = (n >= ProgramConfig::parallel_loop_min_vertices);
+			[[maybe_unused]] const int_t grain_size = ProgramConfig::parallel_loop_grain_size;
+			[[maybe_unused]] const bool is_parallel =
+			    n >= ProgramConfig::parallel_loop_min_vertices;
 
 #pragma omp taskloop default(none) shared(graph, edge_rating, permutation, matching)               \
     firstprivate(n, max_allowed_size) grainsize(grain_size) if (is_parallel)
