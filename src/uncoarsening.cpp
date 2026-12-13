@@ -5,6 +5,7 @@
 
 #include "yagkp/buckets.hpp"
 #include "yagkp/config.hpp"
+#include "yagkp/parallel.hpp"
 
 namespace yagkp::Uncoarser {
 
@@ -17,7 +18,9 @@ namespace yagkp::Uncoarser {
 			const int_t n = coarse_level.uncoarse_to_coarse.size();
 			Bisection prev_partition(n);
 
-			for (int_t i = 0; i < n; i++) {
+#pragma omp taskloop default(shared)                                                               \
+    grainsize(ProgramConfig::parallel_loop_grain_size) if (parallel::UseLoopTasks(n))
+			for (int_t i = 0; i < n; ++i) {
 				prev_partition[i] = coarse_partition[coarse_level.uncoarse_to_coarse[i]];
 			}
 
@@ -109,7 +112,9 @@ namespace yagkp::Uncoarser {
 			const array<int_t, 2> C = {C1, C2};
 
 			int_t max_possible_gain = 0;
-			for (int_t curr_V = 0; curr_V < n; curr_V++) {
+#pragma omp taskloop default(shared) reduction(max : max_possible_gain)                            \
+    grainsize(ProgramConfig::parallel_loop_grain_size) if (parallel::UseLoopTasks(n))
+			for (int_t curr_V = 0; curr_V < n; ++curr_V) {
 				int_t current_possible_gain = 0;
 				for (auto [next_V, w]: graph[curr_V]) {
 					current_possible_gain += w;

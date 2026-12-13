@@ -4,6 +4,7 @@
 #include <omp.h>
 #endif
 
+#include "yagkp/config.hpp"
 #include "yagkp/types.hpp"
 
 namespace yagkp::parallel {
@@ -26,6 +27,15 @@ namespace yagkp::parallel {
 		return omp_get_thread_num();
 #else
 		return 0;
+#endif
+	}
+
+	// Use the current team only for loops large enough to split.
+	inline bool UseLoopTasks([[maybe_unused]] int_t n) {
+#ifdef _OPENMP
+		return n >= ProgramConfig::parallel_loop_min_vertices && omp_in_parallel();
+#else
+		return false;
 #endif
 	}
 } // namespace yagkp::parallel
