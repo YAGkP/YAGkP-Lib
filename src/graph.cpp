@@ -1,7 +1,5 @@
 #include "yagkp/graph.hpp"
 
-#include <numeric>
-
 #include "mmio/matrix.hpp"
 
 namespace yagkp {
@@ -29,47 +27,28 @@ namespace yagkp {
 			}
 		}
 
-		vertex_weights.resize(n);
-		for (int_t i = 0; i < n; ++i) {
-			vertex_weights[i] = 1;
-		}
-
-		total_vertex_weight =
-		    std::accumulate(vertex_weights.begin(), vertex_weights.end(), int_t{0});
-
-		edge_weights.resize(entries);
+		vertex_weights.assign(n, 1);
+		total_vertex_weight = n;
 		if (matrix.Val != nullptr && !ignore_eweights) {
-			for (int_t i = 0; i < entries; ++i) {
-				edge_weights[i] = static_cast<int_t>(matrix.Val[i]);
-			}
+			edge_weights.assign(matrix.Val, matrix.Val + entries);
 		}
 		else {
-			for (int_t i = 0; i < entries; ++i) {
-				edge_weights[i] = 1;
-			}
+			edge_weights.assign(entries, 1);
 		}
 	}
 
 	UndirectedGraph UndirectedGraph::selectSubgraph(const vector<int_t>& sub_vertices) const {
 		UndirectedGraph subgraph;
 
-		vector<int_t> original_to_sub(n, -1);
-		for (int_t i = 0; i < (int_t)sub_vertices.size(); ++i) {
-			original_to_sub[sub_vertices[i]] = i;
-		}
-
 		subgraph.n = sub_vertices.size();
-
-		subgraph.vertex_weights.resize(subgraph.n);
-		for (int_t i = 0; i < (int_t)sub_vertices.size(); ++i) {
-			subgraph.vertex_weights[i] = vertex_weights[sub_vertices[i]];
+		subgraph.vertex_weights.reserve(subgraph.n);
+		vector<int_t> original_to_sub(n, -1);
+		for (int_t i = 0; i < subgraph.n; ++i) {
+			const int_t v      = sub_vertices[i];
+			original_to_sub[v] = i;
+			subgraph.vertex_weights.push_back(vertex_weights[v]);
+			subgraph.total_vertex_weight += vertex_weights[v];
 		}
-
-		subgraph.total_vertex_weight = std::accumulate(
-		    subgraph.vertex_weights.begin(),
-		    subgraph.vertex_weights.end(),
-		    int_t{0}
-		);
 
 		for (int_t vertex: sub_vertices) {
 			subgraph.neighbours.append_row();
