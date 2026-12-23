@@ -25,7 +25,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$SCRIPT_DIR"
 
-# Internal options, used when a series runs its plans:
+# Options for checking plans and choosing the results directory:
 #   --check      only check the plan, run nothing
 #   --out <dir>  the results directory of the plan
 CHECK_ONLY=0
@@ -64,7 +64,10 @@ if [ $# -gt 1 ]; then
         bash "$0" --check "$plan" || exit 1
     done
 
-    SERIES_DIR="$SCRIPT_DIR/results/$(date +%Y-%m-%d_%H-%M-%S)_$(IFS=+ && echo "$*")"
+    SERIES_DIR="${OUT_DIR:-$SCRIPT_DIR/results/$(date +%Y-%m-%d_%H-%M-%S)_$(IFS=+ && echo "$*")}"
+    if [ "$CHECK_ONLY" -eq 1 ]; then
+        exit 0
+    fi
     echo "Series of $# plans, results in ${SERIES_DIR#"$ROOT_DIR"/}"
     failed_plans=()
     for plan in "$@"; do
@@ -195,7 +198,7 @@ OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/results/$(date +%Y-%m-%d_%H-%M-%S)_$PLAN_NAME}"
 mkdir -p "$OUT_DIR"
 CSV="$OUT_DIR/results.csv"
 ERRORS="$OUT_DIR/errors.log"
-STDERR="$(mktemp)"
+STDERR="$(mktemp)" || exit 1
 trap 'rm -f "$STDERR"' EXIT
 
 cp "$PLAN_FILE" "$OUT_DIR/plan.sh"
@@ -206,8 +209,16 @@ cp "$PLAN_FILE" "$OUT_DIR/plan.sh"
     echo "cores:     $(nproc 2>/dev/null)"
     echo "binary:    ${BINARY#"$ROOT_DIR"/}"
     echo "omp:       OMP_PROC_BIND=$OMP_PROC_BIND OMP_PLACES=$OMP_PLACES"
+    echo "omp_dynamic: ${OMP_DYNAMIC:-unset}"
+    echo "job:       ${SLURM_JOB_ID:-none}"
     cat "$(dirname "$BINARY")/build_info.txt" 2>/dev/null
 } >"$OUT_DIR/info.txt"
+{
+    uname -a
+    lscpu
+    free -h
+    grep "^Cpus_allowed_list:" /proc/self/status
+} >"$OUT_DIR/system.txt" 2>&1
 
 echo "repeat,$("$BINARY" --csv-header)" >"$CSV"
 

@@ -224,8 +224,15 @@ int main(int argc, char* argv[]) {
 		const auto start                   = std::chrono::steady_clock::now();
 		const std::vector<int_t> partition = Run(g, algo, k, eps, threads);
 		const auto end                     = std::chrono::steady_clock::now();
-		const long long time_ms =
-		    std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
+		const double time_ms =
+		    std::chrono::duration<double, std::milli>(end - start).count();
+
+		if (int_t(partition.size()) != g.n ||
+		    std::any_of(partition.begin(), partition.end(), [k](int_t part) {
+			    return part < 0 || part >= k;
+		    })) {
+			throw std::runtime_error("Invalid partition");
+		}
 
 		const int_t edge_cut = yagkp::PartitionMetrics::GetEdgeCut(g, partition);
 		const double imb     = yagkp::PartitionMetrics::GetImbalance(g, k, partition);
@@ -234,7 +241,8 @@ int main(int argc, char* argv[]) {
 		if (csv) {
 			std::cout << std::filesystem::path(graph_path).stem().string() << ',' << g.n << ','
 			          << g.m << ',' << k << ',' << eps << ',' << algo << ',' << used_threads << ','
-			          << time_ms << ',' << edge_cut << ',' << std::setprecision(6) << imb << ','
+			          << std::fixed << std::setprecision(6) << time_ms << std::defaultfloat << ','
+			          << edge_cut << ',' << std::setprecision(6) << imb << ','
 			          << max_part << '\n';
 		}
 		else {
